@@ -1,0 +1,211 @@
+#!/bin/sh
+# -*- coding: utf-8-unix -*-
+# vim:fileencoding=utf-8:ff=unix
+# @(#) Strip comments, blank lines, etc.
+
+# Copyright (c) 2026 eel3
+#
+# This software is provided 'as-is', without any express or implied
+# warranty. In no event will the authors be held liable for any damages
+# arising from the use of this software.
+#
+# Permission is granted to anyone to use this software for any purpose,
+# including commercial applications, and to alter it and redistribute it
+# freely, subject to the following restrictions:
+#
+#     1. The origin of this software must not be misrepresented; you must not
+#     claim that you wrote the original software. If you use this software
+#     in a product, an acknowledgment in the product documentation would be
+#     appreciated but is not required.
+#
+#     2. Altered source versions must be plainly marked as such, and must not be
+#     misrepresented as being the original software.
+#
+#     3. This notice may not be removed or altered from any source
+#     distribution.
+
+set -u
+umask 0022
+IFS=$(printf ' \t\n_'); IFS=${IFS%_}
+PATH=/bin:/usr/bin
+export IFS LC_ALL=C LANG=C PATH
+
+progname=$(basename "$0")
+readonly progname
+readonly version=1.0.0
+
+# usage <exit-code>
+usage() {
+    blnkname=$(printf '%*s' ${#progname})
+    printf %s%s%s\\n%s%s%s\\n \
+           'usage: ' "$progname" ' [-bcehsv] [-C comment-delimiter] [-E escape-char]' \
+           '       ' "$blnkname" ' [-S string-delimiters] [-o output] [file ...]' 1>&2
+    exit "$1"
+}
+
+# version (no parameter)
+version() {
+    echo "$progname $version" 1>&2
+    exit 0
+}
+
+# error <message ...>
+error() {
+    echo "$progname:" "$@" 1>&2
+    exit 1
+}
+
+# main routine
+
+bl='print ""; next'
+cl='print ""; next'
+c_delim=#
+e_char=\\
+eol=0
+output=
+s_delim='"'"'"
+sol=0
+
+opt=
+while getopts 'bcC:eE:ho:sS:v' opt; do
+    case $opt in
+    b)      bl=next ;;
+    c)      cl=next ;;
+    C)      c_delim=$OPTARG ;;
+    e)      eol=1 ;;
+    E)      e_char=$OPTARG ;;
+    h)      usage 0 ;;
+    o)      output=$OPTARG ;;
+    s)      sol=1 ;;
+    S)      s_delim=$OPTARG ;;
+    v)      version ;;
+    \?)     usage 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+[ ${#c_delim} -eq 1 ] || error 'comment delimiter must be a single character'
+[ ${#e_char} -eq 1 ] || error 'escape character must be a single character'
+[ "$c_delim" != "$e_char" ] || error 'cannot use an escape character as a comment delimiter'
+
+# Escape backslashes (\) inside c_delim / e_char / s_delim due to awk(1) "-v" option specs.
+[ "$c_delim" = \\ ] && c_delim=\\\\
+[ "$e_char" = \\ ] && e_char=\\\\
+case "$s_delim" in
+*\\*)   s_delim=$(printf %s "$s_delim" | sed 's/\\/\\\\/g') ;;
+esac
+
+if [ -n "$output" ] && [ "$output" != - ]; then
+    { exec >"$output"; } 2>/dev/null || error "$output: cannot open"
+fi
+
+awk -v "progname=$progname" \
+    -v "c_delim=$c_delim" \
+    -v "e_char=$e_char" \
+    -v "s_delim=$s_delim" \
+    -v "strip_eol=$eol" \
+    -v "strip_sol=$sol" '
+BEGIN {
+    if (isspace(c_delim)) {
+        perror("cannot use whitespace characters as a comment delimiter")
+        exit 1
+    }
+    if (isspace(e_char)) {
+        perror("cannot use whitespace characters as an escape character")
+        exit 1
+    }
+    if (s_delim ~ /[[:space:]]/) {
+        perror("cannot contain whitespace characters within string delimiters")
+        exit 1
+    }
+
+    if (isquote(c_delim)) {
+        perror("cannot contain a comment delimiter within string delimiters")
+        exit 1
+    }
+    if (isquote(e_char)) {
+        perror("cannot contain an escape character within string delimiters")
+        exit 1
+    }
+
+    ec_delim = c_delim
+    sub(/[][^$.*+?(){}|\\]/, "\\\\&", ec_delim)
+}
+
+# blank line
+/^[[:space:]]*$/ { '"$bl"' }
+
+# comment line
+$0 ~ "^[[:space:]]*" ec_delim { '"$cl"' }
+
+# etc.
+{
+    if (strip_sol) {
+        sub(/^[[:space:]]+/, "")
+    }
+
+    state = "SPACE"
+    quote = ""
+    out = ""
+    len = length($0)
+
+    for (i = 1; i <= len; i++) {
+        c = substr($0, i, 1)
+
+        if (state == "SPACE") {
+            if (c == c_delim) {
+                # start of comment
+                break
+            } else if (isquote(c)) {
+                state = "QUOTE"
+                quote = c
+                out = out c
+            } else if (!isspace(c)) {
+                state = "TOKEN"
+                out = out c
+            } else {
+                out = out c
+            }
+        } else if (state == "TOKEN") {
+            if (isspace(c)) {
+                state = "SPACE"
+            } else if (isquote(c)) {
+                state = "QUOTE"
+                quote = c
+            }
+            out = out c
+        } else if (state == "QUOTE") {
+            if (c == e_char) {
+                state = "ESCAPE"
+            } else if (c == quote) {
+                state = "TOKEN"
+                quote = ""
+            }
+            out = out c
+        } else if (state == "ESCAPE") {
+            out = out c
+            state = "QUOTE"
+        } else {
+            perror("something went wrong")
+            exit 1
+        }
+    }
+
+    if (strip_eol) {
+        sub(/[[:space:]]+$/, "", out)
+    }
+    print out
+}
+
+function isquote(c) {
+    return index(s_delim, c)
+}
+
+function isspace(c) {
+    return c ~ /[[:space:]]/
+}
+
+function perror(s) {
+    printf "%s: %s\n", progname, s > "/dev/stderr"
+}
+' "$@"
