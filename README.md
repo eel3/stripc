@@ -31,7 +31,7 @@ Example
     $ cat example.list
     # -*- coding: utf-8-unix -*-
     # vim:fileencoding=utf-8:ff=unix
-    # @(#) An exampe data file for stripc(1) demo.
+    # @(#) An example data file for stripc(1) demo.
     
     # foo
     foo/111
@@ -125,7 +125,7 @@ Example
     $ cat example.conf
     # -*- coding: utf-8-unix -*-
     # vim:fileencoding=utf-8:ff=unix
-    # @(#) An exampe configuration file for stripc(1) demo.
+    # @(#) An example configuration file for stripc(1) demo.
     
     # foo
     foo_param_1 = 111   # => 111
@@ -159,7 +159,7 @@ Example
     $ cat example.conf
     # -*- coding: utf-8-unix -*-
     # vim:fileencoding=utf-8:ff=unix
-    # @(#) An exampe configuration file for stripc(1) demo.
+    # @(#) An example configuration file for stripc(1) demo.
     
     # foo
     foo_param_1 = 111   # => 111
@@ -179,7 +179,7 @@ Example
     $ cat example.conf | sed -e 's/#/;/g' -e 's/\\/`/g' -e 's/"/%/g' -e "s/'/$/g"
     ; -*- coding: utf-8-unix -*-
     ; vim:fileencoding=utf-8:ff=unix
-    ; @(;) An exampe configuration file for stripc(1) demo.
+    ; @(;) An example configuration file for stripc(1) demo.
     
     ; foo
     foo_param_1 = 111   ; => 111
